@@ -1,0 +1,59 @@
+## FILE: docker-compose.yml
+
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: donortrack-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-donortrack}
+      MYSQL_USER: ${DB_USER:-donortrack_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-donortrack_pass}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: donortrack-api
+    environment:
+      DB_HOST: mysql
+      DB_USER: ${DB_USER:-donortrack_user}
+      DB_PASSWORD: ${DB_PASSWORD:-donortrack_pass}
+      DB_NAME: ${DB_NAME:-donortrack}
+      DB_PORT: 3306
+      FLASK_ENV: ${FLASK_ENV:-production}
+    ports:
+      - "5000:5000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: gunicorn -w 4 -b 0.0.0.0:5000 app:app
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: donortrack-web
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_API_URL: http://localhost:5000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+
+volumes:
+  mysql_data:
